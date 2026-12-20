@@ -343,14 +343,84 @@
       </section>
 
       <section id="profile" class="profile" hidden>
-        <div id="avatar" class="avatar" aria-hidden="true"></div>
-        <h2 id="profileName"></h2>
-        <p id="profileEmail"></p>
-        <p>Renar'a hoş geldin. Burası profilinin başlangıcı.</p>
-        <button id="logout" class="primary" type="button">
-          Çıkış yap
-        </button>
-      </section>
+  <div id="avatar" class="avatar" aria-hidden="true"></div>
+
+  <img
+    id="avatarImage"
+    alt="Profil fotoğrafın"
+    width="84"
+    height="84"
+    hidden
+    style="
+      width:84px;
+      height:84px;
+      object-fit:cover;
+      border-radius:50%;
+      margin:0 auto 24px;
+      display:block;
+      border:1px solid #555;
+    "
+  >
+
+  <h2 id="profileName"></h2>
+  <p id="profileEmail"></p>
+  <p id="profileBio" style="white-space:pre-wrap"></p>
+
+  <form id="profileForm" style="text-align:left;margin-top:28px">
+    <div class="field">
+      <label for="bioInput">Biyografi</label>
+
+      <textarea
+        id="bioInput"
+        maxlength="160"
+        rows="4"
+        placeholder="Kendinden biraz bahset..."
+        aria-describedby="bioCount"
+        style="
+          width:100%;
+          padding:14px;
+          border:1px solid #303030;
+          border-radius:12px;
+          background:#111;
+          color:#fafafa;
+          font:inherit;
+          resize:vertical;
+        "
+      ></textarea>
+
+      <p class="hint" id="bioCount">0 / 160</p>
+    </div>
+
+    <div class="field">
+      <label for="avatarFile">Profil fotoğrafı</label>
+
+      <input
+        id="avatarFile"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-describedby="avatarHint"
+      >
+
+      <p class="hint" id="avatarHint">
+        JPG, PNG veya WebP. En fazla 2 MB.
+        Fotoğraf seçmezsen mevcut fotoğrafın korunur.
+      </p>
+    </div>
+
+    <button id="saveProfile" class="primary" type="submit">
+      Profili kaydet
+    </button>
+  </form>
+
+  <button
+    id="logout"
+    class="secondary"
+    type="button"
+    style="width:100%;margin-top:12px"
+  >
+    Çıkış yap
+  </button>
+</section>f
 
       <p id="status" role="status" aria-live="polite"
         aria-atomic="true">Renar hazırlanıyor…</p>
@@ -415,7 +485,7 @@
     busy = value;
     $("form").setAttribute("aria-busy", String(value));
 
-    document.querySelectorAll("input, button").forEach(element => {
+    document.querySelectorAll("input, button, textarea").forEach(element => {
       element.disabled = value;
     });
   }
@@ -761,7 +831,260 @@
     }
   }
 
-  start();
+  let profileSaving = false;
+let avatarVersion = 0;
+let avatarTimer;
+
+function updateBioCount() {
+  $("bioCount").textContent =
+    `${$("bioInput").value.length} / 160`;
+}
+
+$("bioInput").addEventListener("input", updateBioCount);
+
+async function loadProfile(user) {
+  const version = ++avatarVersion;
+  clearTimeout(avatarTimer);
+
+  const image = $("avatarImage");
+
+  image.onload = null;
+  image.onerror = null;
+  image.hidden = true;
+  image.removeAttribute("src");
+  $("avatar").hidden = false;
+  $("avatarFile").value = "";
+
+  const metadata = user?.user_metadata || {};
+
+  const bio = typeof metadata.bio === "string"
+    ? metadata.bio.slice(0, 160)
+    : "";
+
+  $("bioInput").value = bio;
+  $("profileBio").textContent =
+    user ? bio || "Henüz biyografi eklenmedi." : "";
+
+  updateBioCount();
+
+  if (!user) return;
+
+  const path = metadata.avatar_path;
+
+  if (
+    typeof path !== "string" ||
+    !path.startsWith(`${user.id}/`)
+  ) {
+    return;
+  }
+
+  try {
+    const { data, error } = await client.storage
+      .from("avatars")
+      .createSignedUrl(path, 3600);
+
+    if (version !== avatarVersion) return;
+
+    if (error || !data?.signedUrl) {
+      message(
+        "Biyografi okundu ancak fotoğraf yüklenemedi. Depolama erişim kurallarını kontrol et.",
+        "error"
+      );
+      return;
+    }
+
+    image.onload = () => {
+      if (version !== avatarVersion) return;
+      image.hidden = false;
+      $("avatar").hidden = true;
+    };
+
+    image.onerror = () => {
+      if (version !== avatarVersion) return;
+      image.hidden = true;
+      $("avatar").hidden = false;
+    };
+
+    image.src = data.signedUrl;
+
+    avatarTimer = setTimeout(() => {
+      // Düzenleme sırasında yazılan biyografiyi sıfırlama.
+      if (version === avatarVersion && !profileSaving) {
+        image.hidden = true;
+        $("avatar").hidden = false;
+      }
+    }, 3600 * 1000);
+  } catch {
+    if (version === avatarVersion) {
+      message("Profil fotoğrafı okunamadı.", "error");
+    }
+  }
+}
+
+const previousShowUser = showUser;
+
+showUser = function(user) {
+  previousShowUser(user);
+
+  if (!recovery && !profileSaving) {
+    void loadProfile(user);
+  }
+};
+
+async function preparePhoto(file) {
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("JPG, PNG veya WebP fotoğraf seç.");
+  }
+
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error("Fotoğraf en fazla 2 MB olabilir.");
+  }
+
+  let bitmap;
+
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error("Bu fotoğraf okunamadı. Başka bir fotoğraf seç.");
+  }
+
+  try {
+    if (
+      bitmap.width < 1 ||
+      bitmap.height < 1 ||
+      bitmap.width > 8000 ||
+      bitmap.height > 8000
+    ) {
+      throw new Error("Fotoğraf boyutları desteklenmiyor.");
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Fotoğraf işlenemedi.");
+    }
+
+    const side = Math.min(bitmap.width, bitmap.height);
+
+    context.fillStyle = "#111";
+    context.fillRect(0, 0, 512, 512);
+
+    context.drawImage(
+      bitmap,
+      (bitmap.width - side) / 2,
+      (bitmap.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      512,
+      512
+    );
+
+    const blob = await new Promise(resolve => {
+      canvas.toBlob(resolve, "image/jpeg", 0.86);
+    });
+
+    if (!blob || blob.size > 2 * 1024 * 1024) {
+      throw new Error("Fotoğraf hazırlanamadı.");
+    }
+
+    return blob;
+  } finally {
+    bitmap.close();
+  }
+}
+
+$("profileForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (busy || !client || profileSaving) return;
+
+  const bio = $("bioInput").value.trim();
+  const file = $("avatarFile").files[0];
+
+  if (bio.length > 160) {
+    message("Biyografi en fazla 160 karakter olabilir.", "error");
+    return;
+  }
+
+  profileSaving = true;
+  lock(true);
+  message("Profil kaydediliyor…");
+
+  try {
+    const { data: account, error: accountError } =
+      await client.auth.getUser();
+
+    if (accountError || !account.user) {
+      throw new Error("Oturumunu yenilemek için tekrar giriş yap.");
+    }
+
+    const user = account.user;
+    const updates = { bio };
+    let photoUploaded = false;
+
+    if (file) {
+      const photo = await preparePhoto(file);
+      const path = `${user.id}/avatar.jpg`;
+
+      const { error } = await client.storage
+        .from("avatars")
+        .upload(path, photo, {
+          contentType: "image/jpeg",
+          upsert: true,
+          cacheControl: "0"
+        });
+
+      if (error) {
+        throw new Error(
+          "Fotoğraf yüklenemedi. avatars alanını ve erişim kurallarını kontrol et."
+        );
+      }
+
+      photoUploaded = true;
+      updates.avatar_path = path;
+    }
+
+    const { data, error } = await client.auth.updateUser({
+      data: updates
+    });
+
+    if (error || !data.user) {
+      throw new Error(
+        photoUploaded
+          ? "Fotoğraf yüklendi ancak profil bilgileri kaydedilemedi. Tekrar kaydetmeyi dene."
+          : "Profil bilgileri kaydedilemedi. Tekrar dene."
+      );
+    }
+
+    previousShowUser(data.user);
+    message("Profilin kaydedildi.", "success");
+    await loadProfile(data.user);
+  } catch (error) {
+    message(
+      error instanceof Error
+        ? error.message
+        : "Profil kaydedilemedi.",
+      "error"
+    );
+  } finally {
+    profileSaving = false;
+    lock(false);
+  }
+});
+
+start();
 </script>
 </body>
 </html>
