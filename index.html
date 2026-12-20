@@ -325,6 +325,44 @@
     body.signed-in.profile-open > .layout { padding:10px; }
     body.signed-in.profile-open .form-panel { margin:0 auto; padding:22px; }
   }
+
+  .chat-content { min-height:0; }
+  .chat-center { min-height:0; }
+  .thread-button { display:block; width:100%; text-align:left; background:transparent; color:#e0eee4; border-bottom:1px solid #26332b; border-radius:8px; margin-top:5px; overflow-wrap:anywhere; }
+  .thread-button[aria-current="true"] { background:#253e2e; }
+  .thread-button small { display:block; color:#9db4a5; margin-top:6px; }
+  #messagePanel { height:100%; min-height:360px; display:flex; flex-direction:column; }
+  .message-top { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding-bottom:16px; border-bottom:1px solid #2a3c30; }
+  .message-top h3 { flex:1; margin:0; font-size:20px; overflow-wrap:anywhere; }
+  .message-top button { min-height:36px; padding:8px; background:#253c2c; color:white; }
+  #messageList { flex:1; min-height:130px; overflow:auto; padding:20px 5px; overscroll-behavior:contain; }
+  .message-item { margin:0 0 16px; padding:12px 16px; border-radius:15px 15px 15px 3px; background:#1c2720; max-width:82%; width:fit-content; overflow-wrap:anywhere; }
+  .message-item.mine { margin-left:auto; background:#2c4936; border-radius:15px 15px 3px 15px; }
+  .message-item p { margin:7px 0; white-space:pre-wrap; line-height:1.65; }
+  .message-item small { color:#bdd0c2; font-size:11px; }
+  #messageComposer { display:flex; gap:10px; padding-top:14px; border-top:1px solid #2c3f32; }
+  #messageText { flex:1; min-width:0; resize:vertical; max-height:170px; min-height:60px; border:1px solid #405648; border-radius:12px; padding:12px; background:#101b14; color:white; font:inherit; }
+  #messageComposer button { background:#cee8d6; color:#102116; align-self:flex-end; }
+  #chatMembersList { padding:12px; border:1px solid #344b3c; border-radius:10px; margin:12px 0; }
+  dialog { background:#121d16; color:#f3fff6; border:1px solid #405b49; border-radius:18px; padding:25px; width:min(480px,92vw); max-height:85dvh; overflow:auto; }
+  dialog::backdrop { background:#000b; }
+  dialog h3 { font-size:23px; margin-top:0; }
+  #groupFriendChoices { max-height:240px; overflow:auto; margin:18px 0; }
+  .member-choice { display:flex; align-items:center; gap:12px; padding:10px; background:#1c2a21; border-radius:9px; margin:7px 0; }
+  .member-choice input { width:18px; min-height:18px; }
+  .support-section { margin-top:26px; padding-top:20px; border-top:1px solid #38473e; text-align:left; }
+  #supportForm input,#supportForm textarea { margin:8px 0 16px; }
+  #supportForm textarea { width:100%; padding:12px; min-height:120px; color:white; background:#0e1812; border:1px solid #3b4d40; border-radius:10px; font:inherit; }
+  #supportForm a { color:#c1e6cd; }
+  .mobile-conversations { display:none; }
+  @media(max-width:760px) {
+    .mobile-conversations { display:block; }
+    body.mobile-threads .conversation-sidebar { display:block; position:fixed; inset:0 0 82px 54px; z-index:8; }
+    #messageComposer { flex-wrap:wrap; }
+    #messageText { flex-basis:100%; }
+    .message-item { max-width:94%; }
+    .chat-center { padding:14px; }
+  }
 </style>
 </head>
 
@@ -475,6 +513,18 @@
     </button>
   </form>
 
+  <section class="support-section">
+    <button id="toggleSupport" type="button" class="secondary" aria-expanded="false" aria-controls="supportForm">Destek</button>
+    <form id="supportForm" hidden>
+      <p class="hint">Destek: <a href="mailto:renarmedia@gmail.com">renarmedia@gmail.com</a>. Şifreni, doğrulama kodunu veya gizli anahtarını yazma.</p>
+      <label for="supportSubject">Konu</label>
+      <input id="supportSubject" maxlength="100" required placeholder="Nerede yardıma ihtiyacın var?">
+      <label for="supportBody">Mesajın</label>
+      <textarea id="supportBody" maxlength="1200" required placeholder="Karşılaştığın durumu anlat."></textarea>
+      <button type="submit" class="primary">E-posta uygulamasında aç</button>
+      <p class="hint" id="supportNotice" role="status">Bu form otomatik e-posta göndermez. Açılan e-posta uygulamasında gönderimi sen onaylarsın.</p>
+    </form>
+  </section>
   <button
     id="logout"
     class="secondary"
@@ -509,15 +559,38 @@
     <p class="hint">Bağlantıların burada başlayacak.</p>
     <button class="side-nav" id="friendsSide" type="button">♧ &nbsp; Arkadaşlar</button>
     <div class="side-label">DİREKT MESAJLAR</div>
-    <p class="side-empty">Henüz bağlı bir konuşma listesi yok. Mesajlaşma kurulunca konuşmaların burada görünecek.</p>
+    <button id="newGroup" class="side-nav" type="button">+ Grup oluştur</button>
+    <button id="refreshChats" class="text-button" type="button">Sohbetleri yenile</button>
+    <p class="hint" id="threadStatus" role="status"></p>
+    <div id="threadList"></div>
   </aside>
   <section class="chat-content" aria-label="Sohbet alanı">
     <header class="chat-header">
-      <h2>♧ &nbsp; Arkadaşlar</h2>
+      <h2>RENAR</h2>
+      <button id="mobileThreads" class="chat-tab mobile-conversations" type="button" aria-expanded="false">Sohbetler</button>
+      <button id="newGroupTop" class="chat-tab" type="button">Grup oluştur +</button>
       <button id="allFriends" class="chat-tab" type="button">Tümü</button>
       <button id="addFriend" class="chat-tab" type="button">Arkadaş ekle +</button>
     </header>
     <div class="chat-center">
+      <section id="messagePanel" hidden aria-label="Mesajlar">
+        <header class="message-top">
+          <h3 id="messageTitle">Sohbet</h3>
+          <button id="viewMembers" type="button" aria-expanded="false">Üyeler</button>
+          <button id="leaveGroup" type="button" hidden>Gruptan çık</button>
+          <button id="refreshMessages" type="button">Yenile</button>
+        </header>
+        <div id="chatMembersList" hidden></div>
+        <p id="messageNotice" role="status" aria-live="polite" class="hint"></p>
+        <button id="olderMessages" class="text-button" type="button" hidden>Önceki mesajları yükle</button>
+        <div id="messageList" aria-label="Mesaj geçmişi"></div>
+        <form id="messageComposer">
+          <label class="hint" for="messageText" hidden>Mesajın</label>
+          <textarea id="messageText" aria-label="Mesajın" placeholder="Bir mesaj yaz…" maxlength="4000" rows="2" required></textarea>
+          <button id="sendMessage" type="submit">Gönder</button>
+        </form>
+        <p class="hint">Enter ile gönder · Shift + Enter ile yeni satır. Mesajlar yaklaşık 5 saniyede yenilenir. Uçtan uca şifreleme yoktur.</p>
+      </section>
       <section class="friend-box" id="friendArea">
         <nav class="friend-tools" aria-label="Arkadaş listesi filtreleri">
           <button id="showAccepted" type="button">Arkadaşlar</button>
@@ -536,7 +609,7 @@
           </form>
         </section>
         <h3 id="friendsHeading">Arkadaşların</h3>
-        <p class="hint">Liste otomatik yenilenmez. Yeni istekleri görmek için Yenile'ye bas. Mesaj gönderimi henüz bağlı değil.</p>
+        <p class="hint">Yeni istekleri görmek için Yenile'ye bas. Arkadaşının yanındaki Mesaj düğmesiyle sohbet başlat.</p>
         <p id="friendStatus" role="status" aria-live="polite"></p>
         <div id="friendList"></div>
       </section>
@@ -557,6 +630,19 @@
     </footer>
   </section>
 </section>
+
+<dialog id="groupDialog" aria-labelledby="groupDialogTitle">
+  <form id="groupForm">
+    <h3 id="groupDialogTitle">Grup oluştur</h3>
+    <p class="hint">Sen dahil en fazla 10 kişi. Yalnızca arkadaşlarını seçebilirsin.</p>
+    <label for="groupTitle">Grup adı</label>
+    <input id="groupTitle" required maxlength="60" placeholder="Örneğin: Renar ekibi">
+    <div id="groupFriendChoices"></div>
+    <p id="groupNotice" class="hint" role="status"></p>
+    <button type="submit" id="createGroup" class="primary">Grubu oluştur</button>
+    <button type="button" id="closeGroup" class="text-button">Vazgeç</button>
+  </form>
+</dialog>
 
 <script type="module">
   /*
@@ -628,6 +714,7 @@
     mode = next;
     document.body.classList.remove("signed-in", "profile-open");
     $("chatApp").inert = false;
+    resetMessaging();
     friendAccount = null;
     friendRows = [];
     friendLoadVersion++;
@@ -701,6 +788,7 @@
       friendAccount = user.id;
       friendRows = [];
       void fetchFriends();
+      startMessaging();
     }
     $("accountName").textContent = name;
     $("accountInitial").textContent = Array.from(name)[0]?.toLocaleUpperCase("tr") || "R";
@@ -1307,6 +1395,13 @@ function renderFriends() {
     detail.textContent = row.friendship_status === "accepted" ? "Arkadaşın" : row.incoming ? "Sana istek gönderdi" : "Yanıt bekleniyor";
     label.append(name, detail);
     line.append(avatar, label);
+    if (row.friendship_status === "accepted") {
+      const chatButton = document.createElement("button");
+      chatButton.type = "button";
+      chatButton.textContent = "Mesaj";
+      chatButton.addEventListener("click", () => openDirectChat(row.peer_id));
+      line.append(chatButton);
+    }
     const actions = row.friendship_status === "accepted"
       ? [["remove", "Arkadaşlıktan çıkar"]]
       : row.incoming ? [["accept", "Kabul et"], ["reject", "Reddet"]] : [["cancel", "Geri çek"]];
@@ -1368,6 +1463,7 @@ async function actOnFriend(requestId, action) {
   }
 }
 function selectFriendFilter(filter) {
+  showFriendsScreen();
   friendFilter = filter;
   $("friendAddPanel").hidden = true;
   renderFriends();
@@ -1380,6 +1476,7 @@ $("showIncoming").addEventListener("click", () => selectFriendFilter("incoming")
 $("showOutgoing").addEventListener("click", () => selectFriendFilter("outgoing"));
 $("refreshFriends").addEventListener("click", () => void fetchFriends());
 $("addFriend").addEventListener("click", () => {
+  showFriendsScreen();
   $("friendAddPanel").hidden = false;
   $("friendCodeInput").focus();
 });
@@ -1419,7 +1516,371 @@ $("friendForm").addEventListener("submit", async event => {
   }
 });
 
+// Renar mesajlaşma ve destek eklemesi. Mevcut modülün içinde çalışır.
+let chatRows = [];
+let currentChat = null;
+let messageRows = [];
+let messageEpoch = 0;
+let chatEpoch = 0;
+let messagePollTimer;
+let polling = false;
+let sendingMessage = false;
+let creatingChat = false;
+let loadingHistory = false;
+let pendingMessage = null;
+let hasOlderMessages = false;
+const messageDrafts = new Map();
+
+function chatNotice(text) { $("messageNotice").textContent = text; }
+function mobileThreads(open) {
+  document.body.classList.toggle("mobile-threads", open);
+  $("mobileThreads").setAttribute("aria-expanded", String(open));
+}
+function stashDraft() {
+  if (currentChat) messageDrafts.set(currentChat.chat_id, $("messageText").value);
+}
+function showFriendsScreen() {
+  stashDraft();
+  currentChat = null;
+  messageEpoch++;
+  $("messagePanel").hidden = true;
+  $("friendArea").hidden = false;
+  mobileThreads(false);
+  renderChatList();
+}
+function resetMessaging() {
+  clearTimeout(messagePollTimer);
+  chatEpoch++;
+  messageEpoch++;
+  currentChat = null;
+  chatRows = [];
+  messageRows = [];
+  messageDrafts.clear();
+  pendingMessage = null;
+  $("threadList").replaceChildren();
+  $("messageList").replaceChildren();
+  $("chatMembersList").replaceChildren();
+  $("messageText").value = "";
+  $("messagePanel").hidden = true;
+  $("friendArea").hidden = false;
+  $("supportBody").value = "";
+  $("supportSubject").value = "";
+  $("supportForm").hidden = true;
+  $("toggleSupport").setAttribute("aria-expanded", "false");
+  if ($("groupDialog").open) $("groupDialog").close();
+  mobileThreads(false);
+}
+function renderChatList() {
+  const list = $("threadList");
+  list.replaceChildren();
+  if (!chatRows.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "Arkadaşlar bölümündeki Mesaj düğmesiyle başlayabilirsin.";
+    list.append(p);
+  }
+  for (const chat of chatRows) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "thread-button";
+    button.setAttribute("aria-current", String(currentChat?.chat_id === chat.chat_id));
+    const name = document.createElement("span");
+    name.textContent = chat.chat_title || "Sohbet";
+    const detail = document.createElement("small");
+    detail.textContent = chat.chat_kind === "group" ? `Grup · ${chat.member_count} kişi` : "Birebir sohbet";
+    button.append(name, detail);
+    button.addEventListener("click", () => void selectChat(chat));
+    list.append(button);
+  }
+}
+async function fetchChatList(quiet = false) {
+  if (!client || !friendAccount) return false;
+  const account = friendAccount;
+  const epoch = ++chatEpoch;
+  if (!quiet) $("threadStatus").textContent = "Sohbetler yükleniyor…";
+  try {
+    const { data, error } = await client.rpc("renar_list_chats");
+    if (account !== friendAccount || epoch !== chatEpoch) return false;
+    if (error || !Array.isArray(data)) throw new Error("Sohbetler okunamadı");
+    chatRows = data;
+    renderChatList();
+    $("threadStatus").textContent = "";
+    if (currentChat && !chatRows.some(chat => chat.chat_id === currentChat.chat_id)) {
+      showFriendsScreen();
+      message("Bu sohbete artık erişilemiyor.");
+    }
+    return true;
+  } catch {
+    if (account === friendAccount && epoch === chatEpoch) {
+      $("threadStatus").textContent = "Sohbetler okunamadı. Mesaj SQL kurulumunu ve bağlantını kontrol et.";
+    }
+    return false;
+  }
+}
+function sortMessages(rows) {
+  return rows.sort((a,b) => a.sent_at < b.sent_at ? -1 : a.sent_at > b.sent_at ? 1 : a.message_id.localeCompare(b.message_id));
+}
+function renderMessages(scrollMode = "auto") {
+  const container = $("messageList");
+  const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+  const oldHeight = container.scrollHeight;
+  const oldTop = container.scrollTop;
+  container.replaceChildren();
+  if (!messageRows.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "Henüz mesaj yok. İlk mesajı sen yaz.";
+    container.append(p);
+  }
+  for (const row of messageRows) {
+    const article = document.createElement("article");
+    article.className = "message-item" + (row.sender_id === friendAccount ? " mine" : "");
+    const name = document.createElement("strong");
+    name.textContent = row.sender_id === friendAccount ? "Sen" : row.sender_name;
+    const body = document.createElement("p");
+    body.textContent = row.message_body;
+    const time = document.createElement("small");
+    time.textContent = new Date(row.sent_at).toLocaleString("tr-TR", {dateStyle:"short",timeStyle:"short"});
+    article.append(name, body, time);
+    container.append(article);
+  }
+  $("olderMessages").hidden = !hasOlderMessages;
+  if (scrollMode === "older") container.scrollTop = oldTop + container.scrollHeight - oldHeight;
+  else if (scrollMode === "bottom" || nearBottom) container.scrollTop = container.scrollHeight;
+  else container.scrollTop = oldTop;
+}
+async function readMessages(older = false, initial = false) {
+  if (!currentChat || !friendAccount || (older && loadingHistory)) return;
+  const epoch = messageEpoch;
+  const account = friendAccount;
+  const chatId = currentChat.chat_id;
+  const first = older ? messageRows[0] : null;
+  if (older && !first) return;
+  const params = {p_chat:chatId};
+  if (first) {
+    params.p_before_time = first.sent_at;
+    params.p_before_id = first.message_id;
+  }
+  if (older) { loadingHistory = true; $("olderMessages").disabled = true; }
+  try {
+    const { data, error } = await client.rpc("renar_get_messages", params);
+    if (epoch !== messageEpoch || account !== friendAccount || currentChat?.chat_id !== chatId) return;
+    if (error || !Array.isArray(data)) throw new Error("Mesajlar okunamadı");
+    if (initial || older) hasOlderMessages = data.length === 100;
+    const noOverlap = !older && !initial && data.length === 100 && messageRows.length > 0 && !data.some(row => messageRows.some(existing => existing.message_id === row.message_id));
+    const combined = new Map((noOverlap ? [] : messageRows).map(row => [row.message_id,row]));
+    if (noOverlap) hasOlderMessages = true;
+    data.forEach(row => combined.set(row.message_id,row));
+    const previousSignature = messageRows.map(row => row.message_id).join(",");
+    messageRows = sortMessages([...combined.values()]);
+    const changed = previousSignature !== messageRows.map(row => row.message_id).join(",");
+    if (initial || changed) renderMessages(older ? "older" : initial ? "bottom" : "auto");
+    $("olderMessages").hidden = !hasOlderMessages;
+    if (!sendingMessage && !pendingMessage) chatNotice("");
+  } catch {
+    if (epoch === messageEpoch && account === friendAccount) chatNotice("Mesajlar okunamadı. Yenile'ye basarak tekrar dene.");
+  } finally {
+    if (older) { loadingHistory = false; $("olderMessages").disabled = false; }
+  }
+}
+async function selectChat(chat) {
+  stashDraft();
+  currentChat = chat;
+  messageRows = [];
+  messageEpoch++;
+  hasOlderMessages = false;
+  $("messagePanel").hidden = false;
+  $("friendArea").hidden = true;
+  $("messageTitle").textContent = chat.chat_title || "Sohbet";
+  $("messageText").value = messageDrafts.get(chat.chat_id) || "";
+  $("chatMembersList").hidden = true;
+  $("chatMembersList").replaceChildren();
+  $("viewMembers").setAttribute("aria-expanded", "false");
+  $("leaveGroup").hidden = chat.chat_kind !== "group";
+  $("olderMessages").hidden = true;
+  $("messageList").replaceChildren();
+  chatNotice("Mesajlar yükleniyor…");
+  mobileThreads(false);
+  renderChatList();
+  await readMessages(false, true);
+}
+async function createAndOpenChat(peers, title = null) {
+  const account = friendAccount;
+  const { data, error } = await client.rpc("renar_create_chat", {p_members:peers,p_title:title});
+  if (account !== friendAccount) throw new Error("Oturum değişti.");
+  if (error || typeof data !== "string") {
+    throw new Error("Sohbet oluşturulamadı. Arkadaşlık durumunu ve SQL kurulumunu kontrol et.");
+  }
+  await fetchChatList();
+  const chat = chatRows.find(row => row.chat_id === data);
+  if (!chat) throw new Error("Sohbet oluşturuldu ancak liste okunamadı. Sohbetleri yenile.");
+  await selectChat(chat);
+}
+async function openDirectChat(peer) {
+  if (creatingChat || busy || !friendAccount) return;
+  creatingChat = true;
+  message("Sohbet açılıyor…");
+  try { await createAndOpenChat([peer]); message(""); }
+  catch(error) { message(error.message,"error"); }
+  finally { creatingChat = false; }
+}
+async function openGroupDialog() {
+  if (creatingChat || busy || !friendAccount) return;
+  await fetchFriends();
+  if (!friendAccount) return;
+  const list = $("groupFriendChoices");
+  list.replaceChildren();
+  const peers = friendRows.filter(row => row.friendship_status === "accepted");
+  for (const peer of peers) {
+    const label = document.createElement("label");
+    label.className = "member-choice";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = "groupPeer";
+    input.value = peer.peer_id;
+    const name = document.createElement("span");
+    name.textContent = peer.display_name || "Renar üyesi";
+    label.append(input,name);
+    list.append(label);
+  }
+  $("groupNotice").textContent = peers.length ? "En fazla 9 arkadaş seç." : "Önce bir arkadaş ekleyip isteği kabul edin.";
+  $("groupTitle").value = "";
+  if (!$("groupDialog").open) $("groupDialog").showModal();
+}
+$("groupForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (creatingChat || busy || !friendAccount) return;
+  const title = $("groupTitle").value.trim();
+  const peers = [...document.querySelectorAll('input[name="groupPeer"]:checked')].map(input => input.value);
+  if (!title || title.length > 60 || peers.length < 1 || peers.length > 9) {
+    $("groupNotice").textContent = "1-60 karakterlik ad yazıp 1 ile 9 arasında arkadaş seç."; return;
+  }
+  creatingChat = true;
+  $("createGroup").disabled = true;
+  $("closeGroup").disabled = true;
+  $("groupNotice").textContent = "Grup oluşturuluyor…";
+  try {
+    await createAndOpenChat(peers,title);
+    $("groupDialog").close();
+  } catch(error) { $("groupNotice").textContent = error.message; }
+  finally { creatingChat = false; $("createGroup").disabled = false; $("closeGroup").disabled = false; }
+});
+$("groupDialog").addEventListener("cancel", event => { if (creatingChat) event.preventDefault(); });
+$("closeGroup").addEventListener("click", () => { if (!creatingChat) $("groupDialog").close(); });
+["newGroup","newGroupTop"].forEach(id => $(id).addEventListener("click", () => void openGroupDialog()));
+$("messageText").addEventListener("input", stashDraft);
+$("messageText").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault(); $("messageComposer").requestSubmit();
+  }
+});
+$("messageComposer").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (sendingMessage || busy || !currentChat || !friendAccount) return;
+  const body = $("messageText").value.trim();
+  if (!body || body.length > 4000) { chatNotice("Mesaj 1-4000 karakter olmalı."); return; }
+  const account = friendAccount;
+  const chatId = currentChat.chat_id;
+  if (!pendingMessage || pendingMessage.chat !== chatId || pendingMessage.body !== body || pendingMessage.account !== account) {
+    pendingMessage = {id:crypto.randomUUID(),chat:chatId,body,account};
+  }
+  const attempt = pendingMessage;
+  sendingMessage = true;
+  $("sendMessage").disabled = true;
+  chatNotice("Gönderiliyor…");
+  try {
+    const { error } = await client.rpc("renar_send_message", {p_chat:chatId,p_body:body,p_message:attempt.id});
+    if (account !== friendAccount) return;
+    if (error) throw new Error("Mesaj gönderimi doğrulanamadı. Yenile'ye basarak kontrol et; aynı metni yeniden göndermeyi deneyebilirsin. Dakikada en fazla 30 mesaj gönderilebilir.");
+    if (pendingMessage === attempt) pendingMessage = null;
+    if (messageDrafts.get(chatId)?.trim() === body) messageDrafts.delete(chatId);
+    if (currentChat?.chat_id === chatId) {
+      if ($("messageText").value.trim() === body) $("messageText").value = "";
+      chatNotice("");
+      await readMessages();
+    }
+    await fetchChatList(true);
+  } catch(error) {
+    if (account === friendAccount && currentChat?.chat_id === chatId) chatNotice(error.message || "Bağlantı kurulamadı. Metnin korunuyor.");
+  } finally { sendingMessage = false; $("sendMessage").disabled = false; }
+});
+$("olderMessages").addEventListener("click", () => void readMessages(true));
+$("refreshMessages").addEventListener("click", () => void readMessages());
+$("refreshChats").addEventListener("click", () => void fetchChatList());
+$("mobileThreads").addEventListener("click", () => mobileThreads(!document.body.classList.contains("mobile-threads")));
+$("viewMembers").addEventListener("click", async () => {
+  if (!currentChat) return;
+  if (!$("chatMembersList").hidden) {
+    $("chatMembersList").hidden = true;
+    $("viewMembers").setAttribute("aria-expanded","false");
+    return;
+  }
+  const chatId = currentChat.chat_id;
+  const epoch = messageEpoch;
+  const { data,error } = await client.rpc("renar_chat_members",{p_chat:chatId});
+  if (epoch !== messageEpoch || currentChat?.chat_id !== chatId) return;
+  if (error || !Array.isArray(data)) { chatNotice("Üyeler okunamadı."); return; }
+  const list = $("chatMembersList");
+  list.replaceChildren();
+  data.forEach(member => {
+    const p = document.createElement("p");
+    p.textContent = member.member_name + (member.member_id === friendAccount ? " (sen)" : "");
+    list.append(p);
+  });
+  list.hidden = false;
+  $("viewMembers").setAttribute("aria-expanded","true");
+});
+$("leaveGroup").addEventListener("click", async () => {
+  if (!currentChat || currentChat.chat_kind !== "group" || busy) return;
+  if (!confirm("Bu gruptan çıkmak istiyor musun? Bu sürümde çıktıktan sonra aynı gruba yeniden katılma özelliği yok.")) return;
+  const chatId = currentChat.chat_id;
+  const account = friendAccount;
+  const { error } = await client.rpc("renar_leave_group",{p_chat:chatId});
+  if (account !== friendAccount) return;
+  if (error) { chatNotice("Gruptan çıkılamadı. Yenile'ye basıp tekrar dene."); return; }
+  if (currentChat?.chat_id === chatId) showFriendsScreen();
+  await fetchChatList();
+});
+function scheduleMessagePoll() {
+  clearTimeout(messagePollTimer);
+  messagePollTimer = setTimeout(async () => {
+    if (!friendAccount) return;
+    if (!document.hidden && !polling && !busy && !document.body.classList.contains("profile-open")) {
+      polling = true;
+      try {
+        await fetchChatList(true);
+        if (currentChat && !sendingMessage && !loadingHistory) await readMessages();
+      } finally { polling = false; }
+    }
+    if (friendAccount) scheduleMessagePoll();
+  },5000);
+}
+function startMessaging() {
+  void fetchChatList();
+  scheduleMessagePoll();
+}
+$("toggleSupport").addEventListener("click", () => {
+  const open = $("supportForm").hidden;
+  $("supportForm").hidden = !open;
+  $("toggleSupport").setAttribute("aria-expanded",String(open));
+  if (open) $("supportSubject").focus();
+});
+$("supportForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const subject = $("supportSubject").value.trim();
+  const body = $("supportBody").value.trim();
+  if (!subject || !body) { $("supportNotice").textContent = "Konu ve mesajını doldur."; return; }
+  const mailto = "mailto:renarmedia@gmail.com?subject=" + encodeURIComponent("Renar destek: " + subject) + "&body=" + encodeURIComponent(body);
+  const link = document.createElement("a");
+  link.href = mailto;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  $("supportNotice").textContent = "Gönderim yapılmadı. E-posta uygulaman açılırsa oradan gönder. Açılmazsa mesajını kopyalayıp renarmedia@gmail.com adresine kendin gönder.";
+});
+
 start();
+
 </script>
 </body>
 </html>
