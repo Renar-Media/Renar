@@ -263,6 +263,54 @@
     button { transition: opacity .15s, transform .15s; }
     button:not(:disabled):active { transform: translateY(1px); }
   }
+
+  /* Renar sohbet kabuğu: gerçek mesajlaşma bağlantısı henüz kurulmadı. */
+  #chatApp { display:none; }
+  body.signed-in #chatApp { display:grid; grid-template-columns:72px 270px minmax(0,1fr); height:100dvh; overflow:hidden; }
+  .rail { background:#080909; border-right:1px solid #242727; padding:18px 10px; display:flex; flex-direction:column; align-items:center; gap:16px; }
+  .rail img { width:46px; height:46px; object-fit:contain; border-radius:15px; }
+  .rail button { width:46px; padding:8px; background:#202a26; color:#d0f4df; }
+  .rail small { writing-mode:vertical-rl; color:#666; letter-spacing:4px; margin-top:auto; }
+  .conversation-sidebar { background:#0e1010; border-right:1px solid #242727; padding:22px 14px; overflow:auto; }
+  .conversation-sidebar h2 { font-size:17px; letter-spacing:3px; margin:0 10px 25px; }
+  .side-nav { width:100%; text-align:left; background:#24312b; color:#e1f6e9; margin-top:16px; }
+  .side-label { font-size:11px; letter-spacing:2px; color:#929c96; margin:30px 10px 14px; }
+  .side-empty { color:#858e89; font-size:13px; line-height:1.8; padding:0 10px; }
+  .chat-content { min-width:0; display:flex; flex-direction:column; background:#101313; }
+  .chat-header { min-height:76px; padding:15px 28px; border-bottom:1px solid #272d29; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .chat-header h2 { font-size:18px; margin:0 auto 0 0; letter-spacing:0; }
+  .chat-tab { min-height:36px; padding:8px 16px; background:#26372d; color:#d5f1df; }
+  .chat-center { flex:1; overflow:auto; padding:30px; }
+  .empty-state { min-height:65%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; max-width:430px; margin:auto; }
+  .empty-symbol { border:1px solid #35483c; border-radius:26px; width:82px; height:82px; display:grid; place-items:center; font-size:32px; color:#bde6cb; background:#19271e; margin:35px 0 24px; }
+  .empty-state h3 { font-size:25px; margin:0 0 10px; }
+  .empty-state p { color:#9ca99f; line-height:1.9; font-size:14px; }
+  .setup-notice { font-size:12px; border:1px solid #354139; padding:12px 16px; border-radius:12px; color:#adc5b5; }
+  .account-footer { min-height:82px; border-top:1px solid #272d29; display:flex; align-items:center; justify-content:flex-end; padding:10px 20px; background:#0b0e0c; }
+  #openProfile { display:flex; gap:12px; align-items:center; text-align:left; background:#1b2520; color:#edfff3; min-width:220px; }
+  .mini-avatar { width:38px; height:38px; border-radius:50%; background:#354d3e; display:grid; place-items:center; overflow:hidden; flex-shrink:0; }
+  .mini-avatar img { width:100%; height:100%; object-fit:cover; }
+  .account-caption { display:block; color:#9ab4a3; font-size:11px; margin-top:4px; }
+  #appStatus { margin:0; padding:0 25px 12px; color:#bde6cb; font-size:12px; }
+  #appStatus:empty { display:none; }
+  body.signed-in > .layout { display:none; }
+  body.signed-in.profile-open > .layout { display:block; position:fixed; z-index:20; inset:0; max-width:none; min-height:0; overflow:auto; padding:24px; background:#000b; }
+  body.signed-in.profile-open .brand-panel, body.signed-in.profile-open .mobile-brand, body.signed-in.profile-open .note { display:none; }
+  body.signed-in.profile-open .form-panel { min-height:0; max-width:470px; margin:20px 0 20px auto; padding:26px; background:#121815; border:1px solid #3a4a40; border-radius:22px; }
+  #closeProfile { display:none; }
+  body.signed-in #closeProfile { display:block; margin:0 0 22px auto; }
+  @media(max-width:760px) {
+    body.signed-in #chatApp { grid-template-columns:54px minmax(0,1fr); }
+    .rail { padding:15px 4px; }
+    .rail img,.rail button { width:40px; }
+    .conversation-sidebar { display:none; }
+    .chat-header { padding:16px; gap:8px; }
+    .chat-header h2 { flex-basis:100%; }
+    .chat-center { padding:18px; }
+    .account-footer { padding:10px 12px; }
+    body.signed-in.profile-open > .layout { padding:10px; }
+    body.signed-in.profile-open .form-panel { margin:0 auto; padding:22px; }
+  }
 </style>
 </head>
 
@@ -342,6 +390,7 @@
         </div>
       </section>
 
+      <button id="closeProfile" class="secondary" type="button">Sohbete dön ✕</button>
       <section id="profile" class="profile" hidden>
   <div id="avatar" class="avatar" aria-hidden="true"></div>
 
@@ -420,7 +469,7 @@
   >
     Çıkış yap
   </button>
-</section>f
+</section>
 
       <p id="status" role="status" aria-live="polite"
         aria-atomic="true">Renar hazırlanıyor…</p>
@@ -434,6 +483,44 @@
     </div>
   </section>
 </main>
+
+<section id="chatApp" aria-label="Renar sohbet">
+  <nav class="rail" aria-label="Ana gezinme">
+    <img src="./renar.jpg" alt="Renar">
+    <button id="homeChat" type="button" aria-label="Arkadaşlar">☰</button>
+    <small>RENAR</small>
+  </nav>
+  <aside class="conversation-sidebar" aria-label="Konuşmalar">
+    <h2>RENAR</h2>
+    <p class="hint">Bağlantıların burada başlayacak.</p>
+    <button class="side-nav" id="friendsSide" type="button">♧ &nbsp; Arkadaşlar</button>
+    <div class="side-label">DİREKT MESAJLAR</div>
+    <p class="side-empty">Henüz bağlı bir konuşma listesi yok. Mesajlaşma kurulunca konuşmaların burada görünecek.</p>
+  </aside>
+  <section class="chat-content" aria-label="Sohbet alanı">
+    <header class="chat-header">
+      <h2>♧ &nbsp; Arkadaşlar</h2>
+      <button id="allFriends" class="chat-tab" type="button">Tümü</button>
+      <button id="addFriend" class="chat-tab" type="button">Arkadaş ekle +</button>
+    </header>
+    <div class="chat-center">
+      <div class="empty-state">
+        <div class="empty-symbol" aria-hidden="true">☏</div>
+        <h3 id="chatTitle">Yeni sohbetlere yer aç.</h3>
+        <p id="chatDescription">Renar’ın sohbet alanına hoş geldin. Profilini sağ alttan düzenleyebilirsin.</p>
+        <p class="setup-notice">Tasarım sürümü · Arkadaşlık ve gerçek mesaj gönderimi henüz bağlı değil.</p>
+      </div>
+    </div>
+    <p id="appStatus" role="status" aria-live="polite"></p>
+    <footer class="account-footer">
+      <button id="openProfile" type="button" aria-expanded="false">
+        <span class="mini-avatar"><span id="accountInitial">R</span><img id="accountPhoto" alt="" hidden></span>
+        <span><span id="accountName">Renar üyesi</span><span class="account-caption">Profilim ve ayarlar</span></span>
+        <span aria-hidden="true">⚙</span>
+      </button>
+    </footer>
+  </section>
+</section>
 
 <script type="module">
   /*
@@ -479,6 +566,7 @@
   function message(text = "", kind = "info") {
     $("status").textContent = text;
     $("status").dataset.kind = kind;
+    $("appStatus").textContent = text;
   }
 
   function lock(value) {
@@ -502,6 +590,9 @@
     if (!Object.hasOwn(views, next)) return;
 
     mode = next;
+    document.body.classList.remove("signed-in", "profile-open");
+    $("chatApp").inert = false;
+    $("openProfile").setAttribute("aria-expanded", "false");
     clearSecrets();
 
     const signup = mode === "signup";
@@ -563,6 +654,9 @@
       : "Renar üyesi";
 
     // Kullanıcı verilerini innerHTML yerine textContent ile yazıyoruz.
+    document.body.classList.add("signed-in");
+    $("accountName").textContent = name;
+    $("accountInitial").textContent = Array.from(name)[0]?.toLocaleUpperCase("tr") || "R";
     $("profileName").textContent = name;
     $("profileEmail").textContent = user.email || "";
     $("avatar").textContent =
@@ -852,6 +946,9 @@ async function loadProfile(user) {
   image.onerror = null;
   image.hidden = true;
   image.removeAttribute("src");
+  $("accountPhoto").hidden = true;
+  $("accountPhoto").removeAttribute("src");
+  $("accountInitial").hidden = false;
   $("avatar").hidden = false;
   $("avatarFile").value = "";
 
@@ -906,6 +1003,17 @@ async function loadProfile(user) {
     };
 
     image.src = data.signedUrl;
+    const mini = $("accountPhoto");
+    mini.onload = () => {
+      if (version !== avatarVersion) return;
+      mini.hidden = false;
+      $("accountInitial").hidden = true;
+    };
+    mini.onerror = () => {
+      mini.hidden = true;
+      $("accountInitial").hidden = false;
+    };
+    mini.src = data.signedUrl;
 
     avatarTimer = setTimeout(() => {
       // Düzenleme sırasında yazılan biyografiyi sıfırlama.
@@ -1082,6 +1190,47 @@ $("profileForm").addEventListener("submit", async event => {
     profileSaving = false;
     lock(false);
   }
+});
+
+function closeProfilePanel() {
+  if (busy) return;
+  document.body.classList.remove("profile-open");
+  $("openProfile").setAttribute("aria-expanded", "false");
+  $("chatApp").inert = false;
+  $("openProfile").focus();
+}
+$("openProfile").addEventListener("click", () => {
+  document.body.classList.add("profile-open");
+  $("openProfile").setAttribute("aria-expanded", "true");
+  $("chatApp").inert = true;
+  $("closeProfile").focus();
+});
+$("closeProfile").addEventListener("click", closeProfilePanel);
+document.addEventListener("keydown", event => {
+  if (!document.body.classList.contains("profile-open")) return;
+  if (event.key === "Escape") closeProfilePanel();
+  if (event.key !== "Tab") return;
+  const controls = [...document.querySelectorAll(".form-panel button, .form-panel input, .form-panel textarea")]
+    .filter(element => !element.disabled && element.getClientRects().length);
+  if (!controls.length) return;
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault(); first.focus();
+  }
+});
+function friendsView() {
+  $("chatTitle").textContent = "Yeni sohbetlere yer aç.";
+  $("chatDescription").textContent = "Arkadaşlık sistemi henüz bağlı değil. Hazır olduğunda arkadaşların ve konuşmaların burada listelenecek.";
+}
+["allFriends", "friendsSide", "homeChat"].forEach(id => {
+  $(id).addEventListener("click", friendsView);
+});
+$("addFriend").addEventListener("click", () => {
+  $("chatTitle").textContent = "Arkadaş ekleme sıradaki adım.";
+  $("chatDescription").textContent = "Gerçek istek göndermek için kullanıcı arama ve arkadaşlık erişim kurallarını kurmamız gerekiyor. Henüz istek gönderilmedi.";
 });
 
 start();
