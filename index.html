@@ -363,6 +363,12 @@
     .message-item { max-width:94%; }
     .chat-center { padding:14px; }
   }
+
+  .person-avatar { position:relative; display:inline-grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#35533f; color:#e4faeb; flex-shrink:0; overflow:hidden; vertical-align:middle; font-size:15px; font-weight:700; }
+  .person-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .message-author { display:flex; align-items:center; gap:10px; }
+  .thread-person { display:flex; align-items:center; gap:10px; }
+  .thread-person .thread-label { min-width:0; overflow-wrap:anywhere; }
 </style>
 </head>
 
@@ -589,7 +595,7 @@
           <textarea id="messageText" aria-label="Mesajın" placeholder="Bir mesaj yaz…" maxlength="4000" rows="2" required></textarea>
           <button id="sendMessage" type="submit">Gönder</button>
         </form>
-        <p class="hint">Enter ile gönder · Shift + Enter ile yeni satır. Mesajlar yaklaşık 5 saniyede yenilenir. Uçtan uca şifreleme yoktur.</p>
+        <p class="hint">Enter ile gönder · Shift + Enter ile yeni satır. Açık sohbet, bağlantı uygunsa her kontrolün ardından yaklaşık 1 saniye beklenerek yenilenir. Uçtan uca şifreleme yoktur.</p>
       </section>
       <section class="friend-box" id="friendArea">
         <nav class="friend-tools" aria-label="Arkadaş listesi filtreleri">
@@ -1111,9 +1117,8 @@ async function loadProfile(user) {
   }
 
   try {
-    const { data, error } = await client.storage
-      .from("avatars")
-      .createSignedUrl(path, 3600);
+    const data = { signedUrl: publicAvatarUrl(user.id, Date.now()) };
+    const error = null;
 
     if (version !== avatarVersion) return;
 
@@ -1150,13 +1155,7 @@ async function loadProfile(user) {
     };
     mini.src = data.signedUrl;
 
-    avatarTimer = setTimeout(() => {
-      // Düzenleme sırasında yazılan biyografiyi sıfırlama.
-      if (version === avatarVersion && !profileSaving) {
-        image.hidden = true;
-        $("avatar").hidden = false;
-      }
-    }, 3600 * 1000);
+    // Herkese açık fotoğraf bağlantısının oturum süresi yoktur.
   } catch {
     if (version === avatarVersion) {
       message("Profil fotoğrafı okunamadı.", "error");
@@ -1394,7 +1393,7 @@ function renderFriends() {
     const detail = document.createElement("small");
     detail.textContent = row.friendship_status === "accepted" ? "Arkadaşın" : row.incoming ? "Sana istek gönderdi" : "Yanıt bekleniyor";
     label.append(name, detail);
-    line.append(avatar, label);
+    line.append(makePublicAvatar(row.peer_id, row.display_name), label);
     if (row.friendship_status === "accepted") {
       const chatButton = document.createElement("button");
       chatButton.type = "button";
@@ -1530,6 +1529,8 @@ let loadingHistory = false;
 let pendingMessage = null;
 let hasOlderMessages = false;
 const messageDrafts = new Map();
+let nextChatListRefresh = 0;
+let lastPublicAvatarMinute = 0;
 
 function chatNotice(text) { $("messageNotice").textContent = text; }
 function mobileThreads(open) {
@@ -1588,7 +1589,13 @@ function renderChatList() {
     name.textContent = chat.chat_title || "Sohbet";
     const detail = document.createElement("small");
     detail.textContent = chat.chat_kind === "group" ? `Grup · ${chat.member_count} kişi` : "Birebir sohbet";
-    button.append(name, detail);
+    const person = document.createElement("span");
+    person.className = "thread-person";
+    const label = document.createElement("span");
+    label.className = "thread-label";
+    label.append(name, detail);
+    person.append(makePublicAvatar(chat.chat_kind === "direct" ? chat.peer_id : null, chat.chat_kind === "group" ? "Grup" : chat.chat_title), label);
+    button.append(person);
     button.addEventListener("click", () => void selectChat(chat));
     list.append(button);
   }
@@ -1599,11 +1606,12 @@ async function fetchChatList(quiet = false) {
   const epoch = ++chatEpoch;
   if (!quiet) $("threadStatus").textContent = "Sohbetler yükleniyor…";
   try {
-    const { data, error } = await client.rpc("renar_list_chats");
+    const { data, error } = await client.rpc("renar_list_chats_v2");
     if (account !== friendAccount || epoch !== chatEpoch) return false;
     if (error || !Array.isArray(data)) throw new Error("Sohbetler okunamadı");
+    const changed = JSON.stringify(chatRows) !== JSON.stringify(data);
     chatRows = data;
-    renderChatList();
+    if (changed || !$("threadList").childElementCount) renderChatList();
     $("threadStatus").textContent = "";
     if (currentChat && !chatRows.some(chat => chat.chat_id === currentChat.chat_id)) {
       showFriendsScreen();
@@ -1641,7 +1649,10 @@ function renderMessages(scrollMode = "auto") {
     body.textContent = row.message_body;
     const time = document.createElement("small");
     time.textContent = new Date(row.sent_at).toLocaleString("tr-TR", {dateStyle:"short",timeStyle:"short"});
-    article.append(name, body, time);
+    const author = document.createElement("div");
+    author.className = "message-author";
+    author.append(makePublicAvatar(row.sender_id, row.sender_name), name);
+    article.append(author, body, time);
     container.append(article);
   }
   $("olderMessages").hidden = !hasOlderMessages;
@@ -1848,14 +1859,19 @@ function scheduleMessagePoll() {
     if (!document.hidden && !polling && !busy && !document.body.classList.contains("profile-open")) {
       polling = true;
       try {
-        await fetchChatList(true);
         if (currentChat && !sendingMessage && !loadingHistory) await readMessages();
+        if (Date.now() >= nextChatListRefresh) {
+          nextChatListRefresh = Date.now() + 10000;
+          await fetchChatList(true);
+        }
+        refreshPublicAvatarImages();
       } finally { polling = false; }
     }
     if (friendAccount) scheduleMessagePoll();
-  },5000);
+  },1000);
 }
 function startMessaging() {
+  nextChatListRefresh = Date.now() + 10000;
   void fetchChatList();
   scheduleMessagePoll();
 }
@@ -1878,6 +1894,46 @@ $("supportForm").addEventListener("submit", event => {
   link.remove();
   $("supportNotice").textContent = "Gönderim yapılmadı. E-posta uygulaman açılırsa oradan gönder. Açılmazsa mesajını kopyalayıp renarmedia@gmail.com adresine kendin gönder.";
 });
+
+function publicAvatarUrl(userId, version = Math.floor(Date.now() / 60000)) {
+  if (!client || typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return null;
+  const { data } = client.storage.from("avatars").getPublicUrl(`${userId}/avatar.jpg`);
+  if (!data?.publicUrl) return null;
+  const url = new URL(data.publicUrl);
+  url.searchParams.set("v", String(version));
+  return url.href;
+}
+function makePublicAvatar(userId, name) {
+  const wrapper = document.createElement("span");
+  wrapper.className = "person-avatar";
+  wrapper.setAttribute("aria-hidden", "true");
+  const initial = document.createElement("span");
+  initial.textContent = Array.from(name || "Renar")[0]?.toLocaleUpperCase("tr") || "R";
+  wrapper.append(initial);
+  const src = publicAvatarUrl(userId);
+  if (!src) return wrapper;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.referrerPolicy = "no-referrer";
+  image.hidden = true;
+  image.dataset.publicAvatar = userId;
+  image.onload = () => { image.hidden = false; initial.hidden = true; };
+  image.onerror = () => { image.hidden = true; initial.hidden = false; };
+  wrapper.append(image);
+  image.src = src;
+  return wrapper;
+}
+function refreshPublicAvatarImages() {
+  const minute = Math.floor(Date.now() / 60000);
+  if (minute === lastPublicAvatarMinute) return;
+  lastPublicAvatarMinute = minute;
+  document.querySelectorAll("img[data-public-avatar]").forEach(image => {
+    const url = publicAvatarUrl(image.dataset.publicAvatar, minute);
+    if (url && image.src !== url) image.src = url;
+  });
+}
 
 start();
 
