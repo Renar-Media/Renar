@@ -264,6 +264,20 @@
     button:not(:disabled):active { transform: translateY(1px); }
   }
 
+  .friend-tools { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
+  .friend-tools button { background:#22392b; color:#e1f5e7; }
+  .friend-box { max-width:760px; margin:0 auto; }
+  .friend-box h3 { font-size:22px; }
+  .friend-row { display:flex; align-items:center; gap:14px; border-bottom:1px solid #2c3930; padding:16px 0; }
+  .friend-row .friend-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .friend-row small { display:block; color:#9aafa1; margin-top:6px; }
+  .friend-row button { min-height:36px; font-size:12px; padding:8px; background:#284333; color:#e5f7eb; }
+  .friend-code { overflow-wrap:anywhere; padding:16px; border:1px solid #36483b; border-radius:12px; line-height:1.8; color:#c5e5d0; }
+  #friendForm { display:flex; flex-wrap:wrap; gap:12px; margin:25px 0; }
+  #friendForm label { width:100%; }
+  #friendForm input { flex:1; min-width:160px; }
+  #friendForm button { background:#c5e5d0; color:#102016; }
+  @media(max-width:500px) { .friend-row { flex-wrap:wrap; } }
   /* Renar sohbet kabuğu: gerçek mesajlaşma bağlantısı henüz kurulmadı. */
   #chatApp { display:none; }
   body.signed-in #chatApp { display:grid; grid-template-columns:72px 270px minmax(0,1fr); height:100dvh; overflow:hidden; }
@@ -504,7 +518,29 @@
       <button id="addFriend" class="chat-tab" type="button">Arkadaş ekle +</button>
     </header>
     <div class="chat-center">
-      <div class="empty-state">
+      <section class="friend-box" id="friendArea">
+        <nav class="friend-tools" aria-label="Arkadaş listesi filtreleri">
+          <button id="showAccepted" type="button">Arkadaşlar</button>
+          <button id="showIncoming" type="button">Gelen istekler</button>
+          <button id="showOutgoing" type="button">Gönderilenler</button>
+          <button id="refreshFriends" type="button">Yenile</button>
+        </nav>
+        <section id="friendAddPanel" hidden>
+          <h3>Arkadaş ekle</h3>
+          <p class="hint">Arkadaşından Renar kodunu iste. Kod, hesap şifresi değildir; yalnızca istek göndermek için kullanılır.</p>
+          <div class="friend-code">Senin arkadaş kodun:<br><code id="myFriendCode"></code></div>
+          <form id="friendForm">
+            <label for="friendCodeInput">Arkadaşının kodu</label>
+            <input id="friendCodeInput" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="Arkadaşının kodunu yapıştır">
+            <button id="sendFriend" type="submit">İstek gönder</button>
+          </form>
+        </section>
+        <h3 id="friendsHeading">Arkadaşların</h3>
+        <p class="hint">Liste otomatik yenilenmez. Yeni istekleri görmek için Yenile'ye bas. Mesaj gönderimi henüz bağlı değil.</p>
+        <p id="friendStatus" role="status" aria-live="polite"></p>
+        <div id="friendList"></div>
+      </section>
+      <div class="empty-state" hidden>
         <div class="empty-symbol" aria-hidden="true">☏</div>
         <h3 id="chatTitle">Yeni sohbetlere yer aç.</h3>
         <p id="chatDescription">Renar’ın sohbet alanına hoş geldin. Profilini sağ alttan düzenleyebilirsin.</p>
@@ -592,6 +628,11 @@
     mode = next;
     document.body.classList.remove("signed-in", "profile-open");
     $("chatApp").inert = false;
+    friendAccount = null;
+    friendRows = [];
+    friendLoadVersion++;
+    $("friendList").replaceChildren();
+    $("myFriendCode").textContent = "";
     $("openProfile").setAttribute("aria-expanded", "false");
     clearSecrets();
 
@@ -655,6 +696,12 @@
 
     // Kullanıcı verilerini innerHTML yerine textContent ile yazıyoruz.
     document.body.classList.add("signed-in");
+    $("myFriendCode").textContent = user.id;
+    if (friendAccount !== user.id) {
+      friendAccount = user.id;
+      friendRows = [];
+      void fetchFriends();
+    }
     $("accountName").textContent = name;
     $("accountInitial").textContent = Array.from(name)[0]?.toLocaleUpperCase("tr") || "R";
     $("profileName").textContent = name;
@@ -1221,16 +1268,155 @@ document.addEventListener("keydown", event => {
     event.preventDefault(); first.focus();
   }
 });
-function friendsView() {
-  $("chatTitle").textContent = "Yeni sohbetlere yer aç.";
-  $("chatDescription").textContent = "Arkadaşlık sistemi henüz bağlı değil. Hazır olduğunda arkadaşların ve konuşmaların burada listelenecek.";
+let friendAccount = null;
+let friendRows = [];
+let friendFilter = "accepted";
+let friendLoadVersion = 0;
+let friendOperation = false;
+
+function friendNotice(text) {
+  $("friendStatus").textContent = text;
 }
-["allFriends", "friendsSide", "homeChat"].forEach(id => {
-  $(id).addEventListener("click", friendsView);
+function renderFriends() {
+  const container = $("friendList");
+  container.replaceChildren();
+  const titles = { accepted:"Arkadaşların", incoming:"Gelen istekler", outgoing:"Gönderilen istekler" };
+  $("friendsHeading").textContent = titles[friendFilter];
+  const rows = friendRows.filter(row => {
+    if (friendFilter === "accepted") return row.friendship_status === "accepted";
+    return row.friendship_status === "pending" && (friendFilter === "incoming" ? row.incoming : !row.incoming);
+  });
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Bu listede henüz kimse yok.";
+    container.append(empty);
+    return;
+  }
+  for (const row of rows) {
+    const line = document.createElement("div");
+    line.className = "friend-row";
+    const avatar = document.createElement("span");
+    avatar.className = "mini-avatar";
+    avatar.textContent = Array.from(row.display_name || "R")[0];
+    const label = document.createElement("div");
+    label.className = "friend-name";
+    const name = document.createElement("strong");
+    name.textContent = row.display_name || "Renar üyesi";
+    const detail = document.createElement("small");
+    detail.textContent = row.friendship_status === "accepted" ? "Arkadaşın" : row.incoming ? "Sana istek gönderdi" : "Yanıt bekleniyor";
+    label.append(name, detail);
+    line.append(avatar, label);
+    const actions = row.friendship_status === "accepted"
+      ? [["remove", "Arkadaşlıktan çıkar"]]
+      : row.incoming ? [["accept", "Kabul et"], ["reject", "Reddet"]] : [["cancel", "Geri çek"]];
+    for (const [action, text] of actions) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.disabled = friendOperation;
+      button.addEventListener("click", () => actOnFriend(row.request_id, action));
+      line.append(button);
+    }
+    container.append(line);
+  }
+}
+async function fetchFriends() {
+  if (!client || !friendAccount) return;
+  const version = ++friendLoadVersion;
+  const account = friendAccount;
+  friendNotice("Liste yükleniyor…");
+  try {
+    const { data, error } = await client.rpc("renar_list_friends");
+    if (version !== friendLoadVersion || account !== friendAccount) return;
+    if (error) {
+      friendRows = [];
+      renderFriends();
+      friendNotice("Liste okunamadı. SQL kurulumunu tamamladığından emin ol ve Yenile'ye bas.");
+      return;
+    }
+    if (!Array.isArray(data)) throw new Error("Beklenmeyen yanıt");
+    friendRows = data;
+    renderFriends();
+    friendNotice("");
+  } catch {
+    if (version === friendLoadVersion && account === friendAccount) {
+      friendNotice("Liste okunamadı. Bağlantını kontrol edip Yenile'ye bas.");
+    }
+  }
+}
+async function actOnFriend(requestId, action) {
+  if (friendOperation || busy || !friendAccount) return;
+  if (action === "remove" && !window.confirm("Bu kişiyi arkadaşlarından çıkarmak istiyor musun?")) return;
+  friendOperation = true;
+  renderFriends();
+  const account = friendAccount;
+  friendNotice("İşlem yapılıyor…");
+  try {
+    const { error } = await client.rpc("renar_friend_action", { p_request:requestId, p_action:action });
+    if (account !== friendAccount) return;
+    if (error) {
+      friendNotice("İşlem tamamlanamadı. Listeyi yenileyip tekrar dene.");
+      return;
+    }
+    await fetchFriends();
+  } catch {
+    if (account === friendAccount) friendNotice("Sonuç doğrulanamadı. Tekrar işlem yapmadan önce listeyi yenile.");
+  } finally {
+    friendOperation = false;
+    renderFriends();
+  }
+}
+function selectFriendFilter(filter) {
+  friendFilter = filter;
+  $("friendAddPanel").hidden = true;
+  renderFriends();
+  void fetchFriends();
+}
+["allFriends", "friendsSide", "homeChat", "showAccepted"].forEach(id => {
+  $(id).addEventListener("click", () => selectFriendFilter("accepted"));
 });
+$("showIncoming").addEventListener("click", () => selectFriendFilter("incoming"));
+$("showOutgoing").addEventListener("click", () => selectFriendFilter("outgoing"));
+$("refreshFriends").addEventListener("click", () => void fetchFriends());
 $("addFriend").addEventListener("click", () => {
-  $("chatTitle").textContent = "Arkadaş ekleme sıradaki adım.";
-  $("chatDescription").textContent = "Gerçek istek göndermek için kullanıcı arama ve arkadaşlık erişim kurallarını kurmamız gerekiyor. Henüz istek gönderilmedi.";
+  $("friendAddPanel").hidden = false;
+  $("friendCodeInput").focus();
+});
+$("friendForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (friendOperation || busy || !friendAccount) return;
+  const code = $("friendCodeInput").value.trim().toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(code)) {
+    friendNotice("Arkadaşının 36 karakterli Renar kodunu eksiksiz yapıştır.");
+    return;
+  }
+  if (code === friendAccount) {
+    friendNotice("Kendine istek gönderemezsin.");
+    return;
+  }
+  friendOperation = true;
+  $("sendFriend").disabled = true;
+  const account = friendAccount;
+  friendNotice("İstek gönderiliyor…");
+  try {
+    const { error } = await client.rpc("renar_send_friend_request", { p_recipient:code });
+    if (account !== friendAccount) return;
+    if (error) {
+      friendNotice("İstek gönderilemedi. Kodu kontrol et. Zaten bir istek/arkadaşlık varsa veya 20 bekleyen istek sınırına ulaştıysan yeni istek gönderilmez.");
+      return;
+    }
+    $("friendCodeInput").value = "";
+    friendFilter = "outgoing";
+    await fetchFriends();
+    friendNotice("İstek gönderildi. Arkadaşın Gelen istekler bölümünden kabul edebilir.");
+  } catch {
+    if (account === friendAccount) friendNotice("Sonuç doğrulanamadı. Tekrar göndermeden önce Gönderilenler listesini yenile.");
+  } finally {
+    friendOperation = false;
+    $("sendFriend").disabled = false;
+    renderFriends();
+  }
 });
 
 start();
